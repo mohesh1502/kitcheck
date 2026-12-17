@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -21,3 +21,56 @@ jobs:
         run: |
           node --test planner.test.cjs
           python3 -B -m unittest discover -p 'test_kitcheck.py'
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          python -m pip install --quiet --disable-pip-version-check playwright==1.56.0
+          python - <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          import json
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(channel="chrome", headless=True)
+              p=browser.new_page(offline=True,viewport={"width":1280,"height":800})
+              errors=[]
+              p.on("pageerror",lambda e:errors.append(str(e)))
+              p.goto(Path("index.html").resolve().as_uri())
+              p.locator("#run").click()
+              p.locator("#evidence").click()
+              assert '15' in p.locator("body").inner_text()
+              p.screenshot(path="kitcheck-evidence.png",full_page=True)
+              p.get_by_role('button',name='Try ambiguity').click()
+              p.locator("#run").click()
+              assert p.locator("#export").is_disabled()
+              p.locator("#brief").fill("20 lefty snips and 3 glue sticks.")
+              p.locator("#run").click()
+              assert p.locator("#export").is_enabled()
+              with p.expect_download() as d:
+                  p.locator("#export").click()
+              d.value.save_as("verified-plan.json")
+              assert json.loads(Path("verified-plan.json").read_text())
+              assert not errors, errors
+              browser.close()
+          PY
+      - name: Save KitCheck-submission
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: KitCheck-submission
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            README.md
+            kitcheck.py
+            test_kitcheck.py
+            example.json
+            index.html
+            planner.js
+            planner.test.cjs
+      - name: Save KitCheck-browser-checks
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: KitCheck-browser-checks
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            kitcheck-evidence.png
+            verified-plan.json

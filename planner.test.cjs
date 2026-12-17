@@ -1,0 +1,22 @@
+const {plan}=require('./planner.js')
+const test=require('node:test'), assert=require('node:assert/strict')
+test('uncertain quantity prevents export',()=>{
+ const x=plan(17,'20 lefty snips and some glue.')
+ assert.equal(x.rows[0].id,'LEFT')
+ assert.equal(x.rows[0].needed,20)
+ assert.equal(x.issues.length,1)
+ assert.equal(x.canExport,false)
+ assert.ok(plan(17,'20 lefty snips and 3 glue sticks.').canExport)
+})
+test('combine repeated stock and include partial teams',()=>{
+ const x=plan(17,'3 paper sheets per student\n1 scissors per 4 students\n1 paper sheet per 4 students')
+ assert.equal(x.canExport,true)
+ assert.deepEqual(x.rows.map(r=>r.short),[6,0])
+ assert.equal(x.maxStudents,15)
+ assert.equal(plan(17,'20 lefty snips').maxStudents,0)
+ assert.equal(plan(17,'some glue').maxStudents,null)
+})
+test('reject bad counts and unfamiliar items',()=>{
+ assert.throws(()=>plan(0,'3 rulers'))
+ for(const text of ['1 glue per 0 students','1.5 pencils','2 chairs','10 rolls of paper towels','some tape'])assert.equal(plan(2,text).canExport,false)
+})

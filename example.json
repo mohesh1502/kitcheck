@@ -1,0 +1,14 @@
+{
+  "brief": {
+    "students": 17,
+    "items": [
+      {"sku":"PAPER","count":3,"unit":"sheet","students_per_group":1},
+      {"sku":"CUT","count":1,"unit":"pair","students_per_group":4},
+      {"sku":"PAPER","count":1,"unit":"sheet","students_per_group":4}
+    ]
+  },
+  "stock": {
+    "PAPER":{"count":50,"unit":"sheet"},
+    "CUT":{"count":5,"unit":"pair"}
+  }
+}

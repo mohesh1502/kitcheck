@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KitCheck | Workshop planner</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f3ea;color:#172c28;margin:0;font:16px/1.5 system-ui}main{max-width:1170px;margin:auto;padding:30px}header,.actions,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid #abb7a9;padding-bottom:19px}b.brand{font-size:28px;letter-spacing:-1px}.brand span{background:#c6ef78;border:2px solid;border-radius:10px;padding:0 6px;margin-right:7px}small,label,.tag{font:700 12px/1.5 monospace;letter-spacing:1px;text-transform:uppercase}
+section{display:grid;grid-template-columns:4fr 5fr;gap:24px}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-1.8px;line-height:1.1;margin:28px 0}article{border:1px solid #ccd0c5;background:#fffefa;border-radius:16px;padding:22px;min-width:0}input,textarea,button{font:inherit;color:inherit;border:1px solid #a8b3a9;background:#fffefa;border-radius:9px;padding:10px}input{width:90px}textarea{display:block;width:100%;height:134px;margin:7px 0 16px;resize:vertical}button{font-size:14px;font-weight:700;cursor:pointer;padding:10px 14px}button:hover{background:#e1f7b5}button:disabled{opacity:.45;cursor:default}.primary{background:#173e34;color:white}.primary:hover{background:#276955}h2{font-size:25px;margin:0}p{font-size:14px;color:#50625b}.good,.warning{padding:12px;border-radius:9px;font-weight:600;margin:10px 0}.good{background:#def5b6}.warning{background:#ffe0c4}table{border-collapse:collapse;width:100%;margin:13px 0}td,th{padding:9px 3px;text-align:right;border-bottom:1px solid #e0e5da}td:first-child,th:first-child{text-align:left}th{font-size:12px;text-transform:uppercase}td:last-child{font-weight:700}.trace{font:14px/1.5 monospace;overflow-wrap:anywhere}.trace div{padding:6px 0;border-bottom:1px solid #ddd}footer{margin:15px 0;font-size:13px;color:#53635b}@media(max-width:740px){section{grid-template-columns:1fr}main{padding:16px}article{padding:14px}td{font-size:14px}}
+</style>
+<main><header><b class="brand"><span>✓</span>KitCheck</b><small>Workshop planner · Local demo</small></header>
+<h1>Do we have enough for everyone?</h1>
+<section><article><div class="line"><label for="students">Students</label><input type="number" id="students" value="17" min="1" max="1000"></div>
+<label for="brief">Materials brief</label><textarea id="brief" maxlength="1700">3 paper sheets per student
+1 scissors per 4 students
+1 paper sheet per 4 students</textarea>
+<div class="actions"><button id="run" class="primary">Check supplies</button><button id="try">Try ambiguity</button><button id="reset">Reset</button></div>
+<p>Use one request per line. Add “per student” or “per 4 students” for shared supplies. A number alone means a total.</p>
+<details><summary>See example inventory</summary><p id="stock"></p></details></article>
+<article><small>Inventory check</small><div id="result" aria-live="polite"><h2>Ready to check</h2><p>Compare your brief with the sample stockroom. You can trace every count to a request before exporting.</p></div>
+<div class="actions"><button id="evidence" disabled>Show evidence</button><button id="export" disabled>Export plan</button></div><div class="trace" id="proof"></div></article></section>
+<footer>On-device TF-IDF matching · Synthetic stock · No orders or inventory changes</footer></main>
+<script src="planner.js"></script><script>
+const $=id=>document.getElementById(id), brief=$('brief'), students=$('students'), result=$('result'), proof=$('proof'), initial=brief.value
+let report
+function node(type,text,cls=''){const e=document.createElement(type);e.textContent=text;e.className=cls;return e}
+function clear(){report=null;proof.replaceChildren();$('evidence').disabled=$('export').disabled=true;result.replaceChildren(node('p','Check the current brief to refresh the plan.'))}
+$('stock').textContent=inventory.map(([id,name,n])=>name+' × '+n).join(' · ')
+brief.oninput=students.oninput=clear
+$('reset').onclick=()=>{brief.value=initial;students.value=17;clear()}
+$('try').onclick=()=>{brief.value='20 lefty snips and some glue.';clear()}
+$('run').onclick=()=>{
+ clear()
+ try{report=plan(Number(students.value),brief.value)}catch(e){result.textContent=e.message;return}
+ const {rows,issues,trace,canExport}=report
+ const gaps=rows.filter(r=>r.short>0)
+ result.replaceChildren(node('h2',issues.length?'Clarification needed':gaps.length?'Stock running short':'Everything is covered'))
+ for(const [i,raw,why] of issues)result.append(node('div','Request '+i+' · “'+raw+'” — '+why,'warning'))
+ if(canExport&&gaps.length)result.append(node('p',report.maxStudents?'With current stock, run a smaller session for up to '+report.maxStudents+' students.':'A smaller class cannot resolve this shortage. Restock or revise the brief.'))
+ if(!issues.length)result.append(node('div',gaps.length?gaps.map(r=>'Need '+r.short+' more · '+r.name).join(' / '):'Every item is in stock.',gaps.length?'warning':'good'))
+ if(rows.length){
+  const t=node('table','')
+  for(const [i,cells] of [['Item','Need','Stock','Short'],...rows.map(r=>[r.name,r.needed,r.stock,r.short])].entries()){
+   const tr=t.insertRow();for(const c of cells)tr.append(node(i?'td':'th',c))
+  }
+  result.append(t)
+ }
+ $('evidence').disabled=!trace.length;$('export').disabled=!canExport
+}
+$('evidence').onclick=()=>{proof.replaceChildren(...report.trace.map(t=>node('div','#'+t.request+' “'+t.raw+'” → '+t.id+' · '+t.score+'% similarity · '+t.amount+' × '+t.batches+' = '+t.needed)))}
+$('export').onclick=()=>{if(!report?.canExport)return;const a=node('a','');a.download='kitcheck.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+</script></html>
